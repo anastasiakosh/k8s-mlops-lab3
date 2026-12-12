@@ -1,0 +1,13 @@
+NAMESPACE     NAME                                                    READY   STATUS      RESTARTS   AGE
+argo          argo-server-6b97666f8-6zkgz                             1/1     Running     0          2m54s
+argo          unix-anomaly-pipeline-lfbhc-collect-step-2951653720     0/2     Completed   0          75s
+argo          unix-anomaly-pipeline-lfbhc-inference-step-3898646447   0/2     Completed   0          44s
+argo          unix-anomaly-pipeline-lfbhc-train-step-2329043389       0/2     Completed   0          54s
+argo          workflow-controller-54f5c4fbd6-kks54                    1/1     Running     0          3m5s
+kube-system   coredns-8db54c48d-gg47m                                 1/1     Running     0          3m24s
+kube-system   helm-install-traefik-crd-rhqcg                          0/1     Completed   0          3m14s
+kube-system   helm-install-traefik-q967f                              0/1     Completed   1          3m14s
+kube-system   local-path-provisioner-5d9d9885bc-6zm44                 1/1     Running     0          3m23s
+kube-system   metrics-server-786d997795-zpjvt                         1/1     Running     0          3m19s
+kube-system   svclb-traefik-d72b25e2-w6xkc                            2/2     Running     0          3m3s
+kube-system   traefik-9bcdbbd9-bfl6q                                  1/1     Running     0          3m3s

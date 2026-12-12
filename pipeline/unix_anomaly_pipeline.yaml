@@ -1,0 +1,330 @@
+# PIPELINE DEFINITION
+# Name: unix-anomaly-detection-pipeline
+# Description: MLOps пайплайн моніторингу аномалій Unix-хостів із Quality Gate
+# Inputs:
+#    min_f1_threshold: float [Default: 0.8]
+#    n_estimators: int [Default: 50.0]
+#    n_samples: int [Default: 1000.0]
+components:
+  comp-collect-telemetry:
+    executorLabel: exec-collect-telemetry
+    inputDefinitions:
+      parameters:
+        features:
+          parameterType: LIST
+        n_samples:
+          defaultValue: 1000.0
+          isOptional: true
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      artifacts:
+        dataset_out:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-condition-1:
+    dag:
+      tasks:
+        run-inference:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-run-inference
+          inputs:
+            artifacts:
+              model_in:
+                componentInputArtifact: pipelinechannel--train-and-evaluate-model_out
+            parameters:
+              features:
+                runtimeValue:
+                  constant:
+                  - cpu_load
+                  - mem_usage
+                  - net_rx_kb
+                  - net_tx_kb
+                  - ssh_failed_attempts
+                  - open_fds
+          taskInfo:
+            name: run-inference
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--train-and-evaluate-model_out:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--min_f1_threshold:
+          parameterType: NUMBER_DOUBLE
+        pipelinechannel--train-and-evaluate-Output:
+          parameterType: NUMBER_DOUBLE
+  comp-run-inference:
+    executorLabel: exec-run-inference
+    inputDefinitions:
+      artifacts:
+        model_in:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        features:
+          parameterType: LIST
+  comp-train-and-evaluate:
+    executorLabel: exec-train-and-evaluate
+    inputDefinitions:
+      artifacts:
+        dataset_in:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        n_estimators:
+          defaultValue: 50.0
+          isOptional: true
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      artifacts:
+        metrics_out:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+        model_out:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        report_html:
+          artifactType:
+            schemaTitle: system.HTML
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: NUMBER_DOUBLE
+deploymentSpec:
+  executors:
+    exec-collect-telemetry:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - collect_telemetry
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn'\
+          \ 'pandas' 'joblib'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef collect_telemetry(\n    dataset_out: Output[Dataset],\n    features:\
+          \ list[str],\n    n_samples: int = 1000,\n):\n    import pandas as pd\n\
+          \    from sklearn.datasets import make_classification\n\n    X, y = make_classification(\n\
+          \        n_samples=n_samples,\n        n_features=len(features),\n     \
+          \   n_informative=4,\n        n_redundant=1,\n        weights=[0.85, 0.15],\n\
+          \        random_state=42,\n    )\n    df = pd.DataFrame(X, columns=features)\n\
+          \    df['is_anomaly'] = y\n    df.to_csv(dataset_out.path, index=False)\n\
+          \    print(f'\u0417\u0456\u0431\u0440\u0430\u043D\u043E {len(df)} \u0437\
+          \u0430\u043F\u0438\u0441\u0456\u0432 \u0442\u0435\u043B\u0435\u043C\u0435\
+          \u0442\u0440\u0456\u0457. \u0410\u043D\u043E\u043C\u0430\u043B\u0456\u0439\
+          : {y.sum()}')\n\n"
+        image: python:3.11-slim
+    exec-run-inference:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - run_inference
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn'\
+          \ 'pandas' 'joblib'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef run_inference(model_in: Input[Model], features: list[str]):\n\
+          \    import joblib\n    import pandas as pd\n\n    clf = joblib.load(model_in.path)\n\
+          \    live_nodes = pd.DataFrame(\n        [\n            [0.15, 0.40, 120.0,\
+          \ 95.0, 0.0, 110.0],\n            [2.45, 1.90, 980.0, 1450.0, 3.2, 890.0],\n\
+          \        ],\n        columns=features,\n    )\n\n    preds = clf.predict(live_nodes)\n\
+          \    probs = clf.predict_proba(live_nodes)[:, 1]\n\n    for idx, (pred,\
+          \ prob) in enumerate(zip(preds, probs), start=1):\n        status = 'ANOMALY\
+          \ DETECTED' if pred == 1 else 'NORMAL'\n        print(f'Node-{idx}: {status}\
+          \ (\u0439\u043C\u043E\u0432\u0456\u0440\u043D\u0456\u0441\u0442\u044C: {prob:.2%})')\n\
+          \n"
+        image: python:3.11-slim
+    exec-train-and-evaluate:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_and_evaluate
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn'\
+          \ 'pandas' 'joblib'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_and_evaluate(\n    dataset_in: Input[Dataset],\n    model_out:\
+          \ Output[Model],\n    metrics_out: Output[Metrics],\n    report_html: Output[HTML],\n\
+          \    n_estimators: int = 50,\n) -> float:\n    import joblib\n    import\
+          \ pandas as pd\n    from sklearn.ensemble import RandomForestClassifier\n\
+          \    from sklearn.metrics import confusion_matrix, f1_score, precision_score,\
+          \ recall_score\n    from sklearn.model_selection import train_test_split\n\
+          \n    df = pd.read_csv(dataset_in.path)\n    X = df.drop(columns=['is_anomaly'])\n\
+          \    y = df['is_anomaly']\n\n    X_train, X_test, y_train, y_test = train_test_split(\n\
+          \        X, y, test_size=0.25, stratify=y, random_state=42\n    )\n\n  \
+          \  clf = RandomForestClassifier(\n        n_estimators=n_estimators, class_weight='balanced',\
+          \ random_state=42\n    )\n    clf.fit(X_train, y_train)\n    y_pred = clf.predict(X_test)\n\
+          \n    f1 = float(f1_score(y_test, y_pred))\n    prec = float(precision_score(y_test,\
+          \ y_pred))\n    rec = float(recall_score(y_test, y_pred))\n    tn, fp, fn,\
+          \ tp = confusion_matrix(y_test, y_pred).ravel()\n\n    metrics_out.log_metric('f1_score',\
+          \ round(f1, 4))\n    metrics_out.log_metric('precision', round(prec, 4))\n\
+          \    metrics_out.log_metric('recall', round(rec, 4))\n\n    html_content\
+          \ = f\"\"\"\n    <html>\n    <body style=\"font-family: sans-serif; padding:\
+          \ 16px;\">\n        <h3>\u0417\u0432\u0456\u0442 \u0432\u0430\u043B\u0456\
+          \u0434\u0430\u0446\u0456\u0457 \u043C\u043E\u0434\u0435\u043B\u0456 \u0432\
+          \u0438\u044F\u0432\u043B\u0435\u043D\u043D\u044F \u0430\u043D\u043E\u043C\
+          \u0430\u043B\u0456\u0439</h3>\n        <p><b>F1-Score:</b> {f1:.4f} | <b>Precision:</b>\
+          \ {prec:.4f} | <b>Recall:</b> {rec:.4f}</p>\n        <table border=\"1\"\
+          \ cellpadding=\"8\" style=\"border-collapse: collapse; text-align: center;\"\
+          >\n            <tr style=\"background-color: #f2f2f2;\">\n             \
+          \   <th></th><th>\u041F\u0440\u043E\u0433\u043D\u043E\u0437: \u041D\u043E\
+          \u0440\u043C\u0430 (0)</th><th>\u041F\u0440\u043E\u0433\u043D\u043E\u0437\
+          : \u0410\u043D\u043E\u043C\u0430\u043B\u0456\u044F (1)</th>\n          \
+          \  </tr>\n            <tr><td><b>\u0424\u0430\u043A\u0442: \u041D\u043E\u0440\
+          \u043C\u0430 (0)</b></td><td style=\"background:#e6ffed;\">TN = {tn}</td><td\
+          \ style=\"background:#ffeef0;\">FP = {fp}</td></tr>\n            <tr><td><b>\u0424\
+          \u0430\u043A\u0442: \u0410\u043D\u043E\u043C\u0430\u043B\u0456\u044F (1)</b></td><td\
+          \ style=\"background:#ffeef0;\">FN = {fn}</td><td style=\"background:#e6ffed;\"\
+          >TP = {tp}</td></tr>\n        </table>\n    </body>\n    </html>\n    \"\
+          \"\"\n    with open(report_html.path, 'w') as f:\n        f.write(html_content)\n\
+          \n    joblib.dump(clf, model_out.path)\n    print(f'\u041D\u0430\u0432\u0447\
+          \u0430\u043D\u043D\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\
+          \u043E. F1-score = {f1:.4f}')\n    return f1\n\n"
+        image: python:3.11-slim
+pipelineInfo:
+  description: "MLOps \u043F\u0430\u0439\u043F\u043B\u0430\u0439\u043D \u043C\u043E\
+    \u043D\u0456\u0442\u043E\u0440\u0438\u043D\u0433\u0443 \u0430\u043D\u043E\u043C\
+    \u0430\u043B\u0456\u0439 Unix-\u0445\u043E\u0441\u0442\u0456\u0432 \u0456\u0437\
+    \ Quality Gate"
+  name: unix-anomaly-detection-pipeline
+root:
+  dag:
+    tasks:
+      collect-telemetry:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-collect-telemetry
+        inputs:
+          parameters:
+            features:
+              runtimeValue:
+                constant:
+                - cpu_load
+                - mem_usage
+                - net_rx_kb
+                - net_tx_kb
+                - ssh_failed_attempts
+                - open_fds
+            n_samples:
+              componentInputParameter: n_samples
+        taskInfo:
+          name: collect-telemetry
+      condition-1:
+        componentRef:
+          name: comp-condition-1
+        dependentTasks:
+        - train-and-evaluate
+        inputs:
+          artifacts:
+            pipelinechannel--train-and-evaluate-model_out:
+              taskOutputArtifact:
+                outputArtifactKey: model_out
+                producerTask: train-and-evaluate
+          parameters:
+            pipelinechannel--min_f1_threshold:
+              componentInputParameter: min_f1_threshold
+            pipelinechannel--train-and-evaluate-Output:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: train-and-evaluate
+        taskInfo:
+          name: quality-gate-passed
+        triggerPolicy:
+          condition: inputs.parameter_values['pipelinechannel--train-and-evaluate-Output']
+            >= inputs.parameter_values['pipelinechannel--min_f1_threshold']
+      train-and-evaluate:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-and-evaluate
+        dependentTasks:
+        - collect-telemetry
+        inputs:
+          artifacts:
+            dataset_in:
+              taskOutputArtifact:
+                outputArtifactKey: dataset_out
+                producerTask: collect-telemetry
+          parameters:
+            n_estimators:
+              componentInputParameter: n_estimators
+        taskInfo:
+          name: train-and-evaluate
+  inputDefinitions:
+    parameters:
+      min_f1_threshold:
+        defaultValue: 0.8
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+      n_estimators:
+        defaultValue: 50.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      n_samples:
+        defaultValue: 1000.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.18.3

@@ -1,0 +1,8 @@
+[pod/unix-anomaly-pipeline-lfbhc-collect-step-2951653720/main] Зібрано 500 записів телеметрії Unix-хостів. Аномалій: 78
+[pod/unix-anomaly-pipeline-lfbhc-collect-step-2951653720/main] time="2026-12-12T21:47:37.231Z" level=info msg="sub-process exited" argo=true error="<nil>"
+[pod/unix-anomaly-pipeline-lfbhc-inference-step-3898646447/main] Node-1: NORMAL (ймовірність: 9.67%)
+[pod/unix-anomaly-pipeline-lfbhc-inference-step-3898646447/main] Node-2: ANOMALY DETECTED (ймовірність: 92.17%)
+[pod/unix-anomaly-pipeline-lfbhc-inference-step-3898646447/main] time="2026-12-12T21:47:58.873Z" level=info msg="sub-process exited" argo=true error="<nil>"
+[pod/unix-anomaly-pipeline-lfbhc-train-step-2329043389/main] time="2026-12-12T21:47:47.783Z" level=info msg="capturing logs" argo=true
+[pod/unix-anomaly-pipeline-lfbhc-train-step-2329043389/main] 0.9500
+[pod/unix-anomaly-pipeline-lfbhc-train-step-2329043389/main] time="2026-12-12T21:47:48.784Z" level=info msg="sub-process exited" argo=true error="<nil>"
