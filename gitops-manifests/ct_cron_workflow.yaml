@@ -4,7 +4,7 @@ metadata:
   name: unix-anomaly-ct-retrain
   namespace: argo
 spec:
-  schedule: "*/2 * * * *"
+  schedule: "*/15 * * * *"
   concurrencyPolicy: "Forbid"
   startingDeadlineSeconds: 60
   workflowSpec:
